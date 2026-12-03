@@ -734,6 +734,25 @@ function DayCard({
             <p className="text-sm text-muted-foreground tabular-nums">{compactCap(swing.marketCap)}</p>
           ) : null}
         </div>
+        {trade.fired ? (
+          <p
+            className={cn(
+              "mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ring-1",
+              trade.fired.outcome === "target"
+                ? "text-up ring-up/40"
+                : trade.fired.outcome === "stop"
+                  ? "text-down ring-down/40"
+                  : "text-foreground ring-border",
+            )}
+          >
+            {`Fired ${trade.fired.at} at ${money(trade.fired.entry)}`}
+            {trade.fired.outcome === "target"
+              ? ` · target hit ${trade.fired.outcomeAt}`
+              : trade.fired.outcome === "stop"
+                ? ` · stopped ${trade.fired.outcomeAt}`
+                : ` · live · buy up to ${money(trade.fired.buyTop)}`}
+          </p>
+        ) : null}
         <p className="mt-3 text-sm text-foreground">{trade.location}</p>
         <dl className="mt-4 grid grid-cols-3 gap-2">
           <Level label="Trigger" value={trade.trigger} tone="ink" />
