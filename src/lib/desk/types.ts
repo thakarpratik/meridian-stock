@@ -80,8 +80,13 @@ export type DayTrade = {
     entry: number;
     /** Highest price still worth buying. */
     buyTop: number;
-    outcome: "live" | "stop" | "target";
+    /** "stop" once a 5-minute low traded through the stop. There is no target. */
+    outcome: "live" | "stop";
     outcomeAt: string | null;
+    /** Best high since the signal, in percent from the entry (before 15:50). */
+    highPct: number;
+    /** Latest price from the entry, in percent; the stop's loss once stopped. */
+    nowPct: number;
   } | null;
 };
 

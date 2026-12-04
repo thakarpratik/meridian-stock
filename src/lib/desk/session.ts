@@ -128,30 +128,43 @@ export function analyzeSession(input: SessionInput): DayTrade | null {
 
   const entry = fire.trade.price;
   const stop = fire.trade.invalidation!;
-  const target = fire.trade.target!;
   const trigger = fire.trade.trigger!;
   const buyTop = roundPx(trigger * (1 + CHASE));
-  let outcome: "live" | "stop" | "target" = "live";
+  // No target: the trade runs until the stop trades or 15:50. Track the best price since the signal.
+  let outcome: "live" | "stop" = "live";
   let outcomeAt: number | null = null;
+  let high = entry;
+  let last = entry;
   for (const index of todayIdx.slice(fire.pos + 1)) {
     const bar = input.bars[index]!;
     if (etOf(bar.t).mins >= 15 * 60 + 50) break; // flat by 15:50
-    if (bar.l <= stop) outcome = "stop";
-    else if (bar.h >= target) outcome = "target";
-    else continue;
-    outcomeAt = etOf(bar.t).mins + 5;
-    break;
+    if (bar.l <= stop) {
+      outcome = "stop";
+      outcomeAt = etOf(bar.t).mins + 5;
+      break;
+    }
+    high = Math.max(high, bar.h);
+    last = bar.c;
   }
+  const pctFrom = (price: number) => Math.round(((price - entry) / entry) * 1000) / 10;
 
   const firedLine = `Fired ${clockText(fire.at)} ET at ${money(entry)}.`;
   const base: DayTrade = {
     ...live,
     trigger,
     invalidation: stop,
-    target,
+    target: null,
     riskPct: fire.trade.riskPct,
-    rr: fire.trade.rr,
-    fired: { at: clockText(fire.at), entry, buyTop, outcome, outcomeAt: outcomeAt == null ? null : clockText(outcomeAt) },
+    rr: null,
+    fired: {
+      at: clockText(fire.at),
+      entry,
+      buyTop,
+      outcome,
+      outcomeAt: outcomeAt == null ? null : clockText(outcomeAt),
+      highPct: pctFrom(high),
+      nowPct: outcome === "stop" ? pctFrom(stop) : pctFrom(last),
+    },
   };
   const flatAlways = "Be flat by 15:50 ET. Do not hold this overnight.";
   const nowEt = etOf(nowMs);
@@ -167,25 +180,16 @@ export function analyzeSession(input: SessionInput): DayTrade | null {
       flatDetail: `The stop traded. Do not re-enter the same opening-range plan today. ${flatAlways}`,
     };
   }
-  if (outcome === "target") {
-    return {
-      ...base,
-      stance: "pass",
-      location: `${firedLine} Target ${money(target)} hit at ${clockText(outcomeAt!)}.`,
-      flatTitle: "Target hit. Take it.",
-      flatDetail: `If you are still in, sell. Do not invent a higher target for the same opening range. ${flatAlways}`,
-    };
-  }
   if (!sessionOpen) {
     return {
       ...base,
       stance: "wait",
       location: `${firedLine} The session is over.`,
       flatTitle: "Flatten. Do not carry it.",
-      flatDetail: `The stop (${money(stop)}) and target (${money(target)}) never traded. ${flatAlways}`,
+      flatDetail: `The stop (${money(stop)}) never traded. Best since the signal: +${pctFrom(high).toFixed(1)}%. ${flatAlways}`,
     };
   }
-  const hold = `If you are in, hold toward ${money(target)} and get out under ${money(stop)}.`;
+  const hold = `If you are in, take profit when you are happy with it, and get out under ${money(stop)}.`;
   if (clock >= 15 * 60 + 10) {
     return {
       ...base,
@@ -210,7 +214,7 @@ export function analyzeSession(input: SessionInput): DayTrade | null {
       stance: "buy",
       location: `${firedLine} Still buyable up to ${money(buyTop)}.`,
       flatTitle: "Flat by the close",
-      flatDetail: `Buy at or under ${money(buyTop)}. Out under ${money(stop)}, or at ${money(target)}, and anyway by 15:50 ET. Do not hold overnight.`,
+      flatDetail: `Buy at or under ${money(buyTop)}. Out under ${money(stop)}, and anyway by 15:50 ET. Do not hold overnight.`,
     };
   }
   const upPct = ((live.price - entry) / entry) * 100;
