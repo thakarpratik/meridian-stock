@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Bookmark, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -249,6 +250,12 @@ export function DeskApp({ initial }: { initial: Desk }) {
               >
                 Day trade
               </button>
+              <Link
+                to="/india"
+                className="inline-flex h-9 items-center rounded-sm px-3 text-sm font-medium text-foreground"
+              >
+                India
+              </Link>
             </div>
             <button
               type="button"
