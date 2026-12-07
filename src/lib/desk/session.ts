@@ -13,27 +13,44 @@ export type SessionInput = {
   now: Date;
   atrPct?: number | null;
   coiled?: boolean;
+  /** Internal: evaluating a past bar, so do not look for an earlier fire. */
+  replay?: boolean;
 };
 
 type Et = { key: string; mins: number; weekday: string };
 
+const ET_FORMAT = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  weekday: "short",
+  hourCycle: "h23",
+});
+const etCache = new Map<number, Et>();
+
 function etOf(ms: number): Et {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    weekday: "short",
-    hourCycle: "h23",
-  }).formatToParts(new Date(ms));
+  const hit = etCache.get(ms);
+  if (hit) return hit;
+  const parts = ET_FORMAT.formatToParts(new Date(ms));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return {
+  const et = {
     key: `${get("year")}-${get("month")}-${get("day")}`,
     mins: Number(get("hour")) * 60 + Number(get("minute")),
     weekday: get("weekday"),
   };
+  if (etCache.size > 50_000) etCache.clear();
+  etCache.set(ms, et);
+  return et;
+}
+
+const BAR_MS = 5 * 60 * 1000;
+
+function clockText(mins: number): string {
+  const hour = Math.floor(mins / 60);
+  return `${hour}:${String(mins % 60).padStart(2, "0")}`;
 }
 
 function roundPx(n: number): number {
@@ -71,7 +88,146 @@ function cappedVolume(bars: Bar[]): number {
   return bars.reduce((sum, bar) => sum + Math.min(bar.v, cap), 0);
 }
 
+/**
+ * The day read, with memory. The live rules alone flip fast: the buy window is
+ * only 0.35% above the trigger, and the stop is rebuilt from the latest bars.
+ * So replay today's completed 5-minute bars, find the first one where the buy
+ * fired, and keep that entry, stop, and target until one of them trades.
+ */
 export function analyzeSession(input: SessionInput): DayTrade | null {
+  const live = readSession(input);
+  if (!live || input.replay || !live.rangeReady) return live ? { ...live, fired: null } : live;
+
+  const nowMs = input.now.getTime();
+  const nowKey = etOf(nowMs).key;
+  const regularIdx: number[] = [];
+  input.bars.forEach((bar, index) => {
+    const mins = etOf(bar.t).mins;
+    if (mins >= 9 * 60 + 30 && mins < 16 * 60) regularIdx.push(index);
+  });
+  const keys = [...new Set(regularIdx.map((index) => etOf(input.bars[index]!.t).key))];
+  const todayKey = keys.includes(nowKey) ? nowKey : keys[keys.length - 1];
+  const todayIdx = regularIdx.filter((index) => etOf(input.bars[index]!.t).key === todayKey);
+
+  let fire: { at: number; trade: Omit<DayTrade, "fired">; pos: number } | null = null;
+  for (let pos = 0; pos < todayIdx.length; pos++) {
+    const index = todayIdx[pos]!;
+    const bar = input.bars[index]!;
+    const end = bar.t + BAR_MS;
+    if (end > nowMs) break;
+    const endMins = etOf(bar.t).mins + 5;
+    if (endMins < 10 * 60) continue;
+    if (endMins > 15 * 60 + 10) break;
+    const past = readSession({ ...input, bars: input.bars.slice(0, index + 1), now: new Date(end), replay: true });
+    if (past?.stance === "buy" && past.invalidation != null && past.target != null) {
+      fire = { at: endMins, trade: past, pos };
+      break;
+    }
+  }
+  if (!fire) return { ...live, fired: null };
+
+  const entry = fire.trade.price;
+  const stop = fire.trade.invalidation!;
+  const trigger = fire.trade.trigger!;
+  const buyTop = roundPx(trigger * (1 + CHASE));
+  // No target: the trade runs until the stop trades or 15:50. Track the best price since the signal.
+  let outcome: "live" | "stop" = "live";
+  let outcomeAt: number | null = null;
+  let high = entry;
+  let last = entry;
+  for (const index of todayIdx.slice(fire.pos + 1)) {
+    const bar = input.bars[index]!;
+    if (etOf(bar.t).mins >= 15 * 60 + 50) break; // flat by 15:50
+    if (bar.l <= stop) {
+      outcome = "stop";
+      outcomeAt = etOf(bar.t).mins + 5;
+      break;
+    }
+    high = Math.max(high, bar.h);
+    last = bar.c;
+  }
+  const pctFrom = (price: number) => Math.round(((price - entry) / entry) * 1000) / 10;
+
+  const firedLine = `Fired ${clockText(fire.at)} ET at ${money(entry)}.`;
+  const base: DayTrade = {
+    ...live,
+    trigger,
+    invalidation: stop,
+    target: null,
+    riskPct: fire.trade.riskPct,
+    rr: null,
+    fired: {
+      at: clockText(fire.at),
+      entry,
+      buyTop,
+      outcome,
+      outcomeAt: outcomeAt == null ? null : clockText(outcomeAt),
+      highPct: pctFrom(high),
+      nowPct: outcome === "stop" ? pctFrom(stop) : pctFrom(last),
+    },
+  };
+  const flatAlways = "Be flat by 15:50 ET. Do not hold this overnight.";
+  const nowEt = etOf(nowMs);
+  const clock = nowEt.key === todayKey ? nowEt.mins : 16 * 60;
+  const sessionOpen = nowEt.weekday !== "Sat" && nowEt.weekday !== "Sun" && clock >= 9 * 60 + 30 && clock < 16 * 60;
+
+  if (outcome === "stop") {
+    return {
+      ...base,
+      stance: "pass",
+      location: `${firedLine} Stopped at ${money(stop)} at ${clockText(outcomeAt!)}.`,
+      flatTitle: "This trade is done",
+      flatDetail: `The stop traded. Do not re-enter the same opening-range plan today. ${flatAlways}`,
+    };
+  }
+  if (!sessionOpen) {
+    return {
+      ...base,
+      stance: "wait",
+      location: `${firedLine} The session is over.`,
+      flatTitle: "Flatten. Do not carry it.",
+      flatDetail: `The stop (${money(stop)}) never traded. Best since the signal: +${pctFrom(high).toFixed(1)}%. ${flatAlways}`,
+    };
+  }
+  const hold = `If you are in, take profit when you are happy with it, and get out under ${money(stop)}.`;
+  if (clock >= 15 * 60 + 10) {
+    return {
+      ...base,
+      stance: "wait",
+      location: `${firedLine} Past 15:10 ET. No new entry.`,
+      flatTitle: "Hold if in. Do not open it.",
+      flatDetail: `${hold} ${flatAlways}`,
+    };
+  }
+  if (live.price < live.vwap) {
+    return {
+      ...base,
+      stance: "wait",
+      location: `${firedLine} Now under VWAP (${money(live.vwap)}). No new buy.`,
+      flatTitle: "Hold if in. Do not add.",
+      flatDetail: `${hold} A new buy needs price back above VWAP. ${flatAlways}`,
+    };
+  }
+  if (live.price <= buyTop) {
+    return {
+      ...base,
+      stance: "buy",
+      location: `${firedLine} Still buyable up to ${money(buyTop)}.`,
+      flatTitle: "Flat by the close",
+      flatDetail: `Buy at or under ${money(buyTop)}. Out under ${money(stop)}, and anyway by 15:50 ET. Do not hold overnight.`,
+    };
+  }
+  const upPct = ((live.price - entry) / entry) * 100;
+  return {
+    ...base,
+    stance: "wait",
+    location: `${firedLine} Now ${upPct >= 0 ? "+" : ""}${upPct.toFixed(1)}%. Do not chase above ${money(buyTop)}.`,
+    flatTitle: "Hold if in. Do not chase.",
+    flatDetail: `${hold} A new buy only back at ${money(buyTop)} or lower. ${flatAlways}`,
+  };
+}
+
+function readSession(input: SessionInput): Omit<DayTrade, "fired"> | null {
   const { symbol, name, bars, now } = input;
   if (bars.length < 30) return null;
 

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Bookmark, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -249,6 +250,12 @@ export function DeskApp({ initial }: { initial: Desk }) {
               >
                 Day trade
               </button>
+              <Link
+                to="/india"
+                className="inline-flex h-9 items-center rounded-sm px-3 text-sm font-medium text-foreground"
+              >
+                India
+              </Link>
             </div>
             <button
               type="button"
@@ -734,11 +741,24 @@ function DayCard({
             <p className="text-sm text-muted-foreground tabular-nums">{compactCap(swing.marketCap)}</p>
           ) : null}
         </div>
+        {trade.fired ? (
+          <p
+            className={cn(
+              "mt-3 inline-flex rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ring-1",
+              trade.fired.outcome === "stop" ? "text-down ring-down/40" : "text-foreground ring-border",
+            )}
+          >
+            {`Fired ${trade.fired.at} at ${money(trade.fired.entry)}`}
+            {trade.fired.outcome === "stop"
+              ? ` · stopped ${trade.fired.outcomeAt}`
+              : ` · live · buy up to ${money(trade.fired.buyTop)}`}
+          </p>
+        ) : null}
         <p className="mt-3 text-sm text-foreground">{trade.location}</p>
         <dl className="mt-4 grid grid-cols-3 gap-2">
           <Level label="Trigger" value={trade.trigger} tone="ink" />
           <Level label="Invalidation" value={trade.invalidation} tone="down" />
-          <Level label="Target" value={trade.target} tone="up" />
+          <SinceSignal trade={trade} />
         </dl>
       </button>
       <p className="mt-4 border-t border-border pt-3 text-sm font-medium text-foreground">
@@ -747,9 +767,9 @@ function DayCard({
       {expanded ? (
         <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
           <p className="text-sm text-foreground">{inIt && call ? call.detail : trade.flatDetail}</p>
-          <PriceChart plan={trade} intraday vwap={trade.vwap} />
+          <PriceChart plan={{ ...trade, target: null }} intraday vwap={trade.vwap} />
           <p className="text-xs text-muted-foreground">
-            5-minute closes. Dashed lines are invalidation, trigger, and target. The dotted line is VWAP.
+            5-minute closes. Dashed lines are invalidation and trigger. The dotted line is VWAP.
           </p>
           <p className="text-sm text-foreground">{trade.why}</p>
           <ShareSize trade={trade} />
@@ -759,7 +779,10 @@ function DayCard({
             <Mini label="Range low" value={trade.orLow == null ? "—" : money(trade.orLow)} />
             <Mini label="Pace" value={`${trade.rvol.toFixed(1)}×`} />
             <Mini label="Risk" value={trade.riskPct == null ? "—" : `${trade.riskPct}%`} />
-            <Mini label="Payoff" value={trade.rr == null ? "—" : `${trade.rr.toFixed(1)}×`} />
+            <Mini
+              label="Best since signal"
+              value={trade.fired ? `${signedPct(trade.fired.highPct)}` : "—"}
+            />
           </dl>
           <button
             type="button"
@@ -829,13 +852,7 @@ function dayPosition(trade: DayTrade): { label: string; detail: string } {
       detail: `Price is through ${money(trade.invalidation)}. Sell. Do not hold a broken day trade into the close.`,
     };
   }
-  if (trade.target != null && trade.price >= trade.target) {
-    return {
-      label: "Take it",
-      detail: `Target ${money(trade.target)} has traded. Sell. Do not invent a higher target for the same opening range.`,
-    };
-  }
-  if (trade.stance === "pass" || trade.target == null || trade.invalidation == null) {
+  if (trade.stance === "pass" || trade.invalidation == null) {
     return {
       label: "Get out",
       detail: "This is not a day-trade long. If you are in it, sell and be flat. Do not carry it overnight.",
@@ -843,7 +860,7 @@ function dayPosition(trade: DayTrade): { label: string; detail: string } {
   }
   return {
     label: "Stay in, then flat",
-    detail: `Hold toward ${money(trade.target)}. Out if price loses ${money(trade.invalidation)}. Be flat by 15:50 ET either way.`,
+    detail: `Take profit when you are happy with it. Out if price loses ${money(trade.invalidation)}. Be flat by 15:50 ET either way.`,
   };
 }
 
@@ -981,6 +998,26 @@ function Level({
         )}
       >
         {value == null ? "None" : money(value)}
+      </dd>
+    </div>
+  );
+}
+
+function SinceSignal({ trade }: { trade: DayTrade }) {
+  const fired = trade.fired;
+  return (
+    <div className="min-w-0 rounded-sm bg-background px-2 py-2">
+      <dt className="text-xs text-muted-foreground">Since signal</dt>
+      <dd
+        className={cn(
+          "mt-1 truncate text-sm font-medium tabular-nums",
+          fired == null ? "text-foreground" : fired.nowPct >= 0 ? "text-up" : "text-down",
+        )}
+      >
+        {fired == null ? "Not fired" : signedPct(fired.nowPct)}
+        {fired != null ? (
+          <span className="ml-1 text-xs font-normal text-muted-foreground">best {signedPct(fired.highPct)}</span>
+        ) : null}
       </dd>
     </div>
   );

@@ -73,6 +73,21 @@ export type DayTrade = {
   rr: number | null;
   rangeReady: boolean;
   spark: { t: number; c: number }[];
+  /** The first completed 5-minute bar where the buy fired today. Its levels stay fixed. */
+  fired: {
+    /** ET clock, e.g. "10:35". */
+    at: string;
+    entry: number;
+    /** Highest price still worth buying. */
+    buyTop: number;
+    /** "stop" once a 5-minute low traded through the stop. There is no target. */
+    outcome: "live" | "stop";
+    outcomeAt: string | null;
+    /** Best high since the signal, in percent from the entry (before 15:50). */
+    highPct: number;
+    /** Latest price from the entry, in percent; the stop's loss once stopped. */
+    nowPct: number;
+  } | null;
 };
 
 export type DayBook = {

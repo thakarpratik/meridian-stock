@@ -34,10 +34,23 @@ export function sectorName(raw: string): string {
   return SECTOR_ALIASES[name] ?? (name || "Other");
 }
 
+export type StrengthOptions = {
+  /** Lowest last close, in the market's currency. */
+  minPrice?: number;
+  /** Lowest 20-day average daily traded value, in the market's currency. */
+  minTurnover?: number;
+  /** The exchange's calendar day of a bar. */
+  dayOf?: (ms: number) => string;
+};
+
 /** `charts` hold completed daily bars only (about a year of them). */
 export function rankStrength(
   charts: Array<{ symbol: string; name: string; sector: string; bars: Bar[] }>,
+  options: StrengthOptions = {},
 ): StrengthBook {
+  const minPrice = options.minPrice ?? MIN_PRICE;
+  const minTurnover = options.minTurnover ?? MIN_DOLLAR_VOL;
+  const dayOf = options.dayOf ?? nyDay;
   const scored: StrengthPick[] = [];
   let asOfDay: string | null = null;
   for (const chart of charts) {
@@ -45,13 +58,13 @@ export function rankStrength(
     if (bars.length < 230) continue;
     const end = bars.length - 1;
     const close = bars[end]!.c;
-    if (close < MIN_PRICE) continue;
+    if (close < minPrice) continue;
     const dollarVol = bars.slice(-20).reduce((sum, bar) => sum + bar.c * bar.v, 0) / 20;
-    if (dollarVol < MIN_DOLLAR_VOL) continue;
+    if (dollarVol < minTurnover) continue;
     const from = bars[Math.max(0, end - LOOKBACK)]!.c;
     const skipTo = bars[end - SKIP]!.c;
     if (!(from > 0)) continue;
-    const day = nyDay(bars[end]!.t);
+    const day = dayOf(bars[end]!.t);
     if (!asOfDay || day > asOfDay) asOfDay = day;
     scored.push({
       symbol: chart.symbol,
@@ -66,7 +79,7 @@ export function rankStrength(
   // Only names whose last bar is the latest day, so a stale chart cannot rank.
   const fresh = scored.filter((pick) => {
     const chart = charts.find((c) => c.symbol === pick.symbol)!;
-    return nyDay(chart.bars[chart.bars.length - 1]!.t) === asOfDay;
+    return dayOf(chart.bars[chart.bars.length - 1]!.t) === asOfDay;
   });
   fresh.sort((a, b) => b.gain12m1Pct - a.gain12m1Pct);
   // The strongest stock of each sector, strongest sector leader first.

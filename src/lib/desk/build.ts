@@ -29,7 +29,7 @@ let dayCache: { at: number; book: DayBook } | null = null;
 let dayInflight: Promise<DayBook> | null = null;
 const DAY_TTL_MS = 90 * 1000;
 
-async function fetchChart(symbol: string): Promise<ChartPack | null> {
+export async function fetchChart(symbol: string): Promise<ChartPack | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&includePrePost=false&events=div%7Csplit`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -200,7 +200,7 @@ async function loadDailyCharts(symbols: string[], now: Date, sessionOpen: boolea
   return out;
 }
 
-async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let cursor = 0;
   async function worker() {
