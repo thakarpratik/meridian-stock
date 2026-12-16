@@ -1,11 +1,11 @@
-/** Builds the desk and the day book from Yahoo prices. Plain Node, no server framework, so a scheduled job can run it too. */
+/** Builds the desk from Yahoo prices. Plain Node, no server framework, so a scheduled job can run it too. */
 
 import { analyze } from "./analyze";
 import { findDips } from "./dip";
+import { trackFallen } from "./fallen";
 import { rankStrength } from "./strength";
 import { checkHeadlines } from "./news";
-import { analyzeSession, spySessionLine } from "./session";
-import type { Bar, DayBook, DayTrade, Desk, Plan, Reject } from "./types";
+import type { Bar, Desk, Plan, Reject } from "./types";
 import { BOOK } from "./universe";
 
 const UA =
@@ -25,9 +25,6 @@ type ChartPack = {
 
 let cache: { at: number; desk: Desk } | null = null;
 let inflight: Promise<Desk> | null = null;
-let dayCache: { at: number; book: DayBook } | null = null;
-let dayInflight: Promise<DayBook> | null = null;
-const DAY_TTL_MS = 90 * 1000;
 
 export async function fetchChart(symbol: string): Promise<ChartPack | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&includePrePost=false&events=div%7Csplit`;
@@ -213,6 +210,7 @@ export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => 
   return out;
 }
 
+/** 5-minute bars for the alert job (buildAlerts). */
 export async function fetchIntraday(symbol: string): Promise<{ name: string; bars: Bar[] } | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=5m&includePrePost=false`;
   const controller = new AbortController();
@@ -271,86 +269,6 @@ export async function fetchIntraday(symbol: string): Promise<{ name: string; bar
   } finally {
     clearTimeout(timer);
   }
-}
-
-function sortTrades(trades: DayTrade[]): DayTrade[] {
-  const rank = { buy: 0, wait: 1, pass: 2 };
-  const travelRank = (trade: DayTrade) => (trade.travel === "quiet" ? 1 : 0);
-  return [...trades].sort((a, b) => {
-    if (rank[a.stance] !== rank[b.stance]) return rank[a.stance] - rank[b.stance];
-    if (travelRank(a) !== travelRank(b)) return travelRank(a) - travelRank(b);
-    return (b.typicalPct ?? 0) - (a.typicalPct ?? 0) || b.rvol - a.rvol;
-  });
-}
-
-async function buildDayBook(): Promise<DayBook> {
-  const symbols = [...BOOK.map((entry) => entry.symbol), "SPY"];
-  const charts = await mapPool(symbols, 12, async (symbol) => ({
-    symbol,
-    chart: await fetchIntraday(symbol),
-  }));
-  const bySymbol = new Map(charts.map((item) => [item.symbol, item.chart]));
-  const now = new Date();
-  const spy = bySymbol.get("SPY");
-  const sessionNote = spy
-    ? spySessionLine(spy.bars, now)
-    : "SPY's session could not be read. Treat every long with extra doubt.";
-
-  const desk = await getDesk(false);
-  const planBy = new Map(desk.plans.map((plan) => [plan.symbol, plan]));
-  const trades: DayTrade[] = [];
-  for (const entry of BOOK) {
-    const chart = bySymbol.get(entry.symbol);
-    if (!chart) continue;
-    const plan = planBy.get(entry.symbol);
-    const trade = analyzeSession({
-      symbol: entry.symbol,
-      name: chart.name,
-      bars: chart.bars,
-      now,
-      atrPct: plan?.atrPct ?? null,
-      coiled: plan?.move === "coiled",
-    });
-    if (!trade) continue;
-    if (plan?.newsBlock && trade.stance === "buy") {
-      trade.stance = "wait";
-      trade.location = plan.newsNote ?? "A headline blocks a new long.";
-      trade.flatTitle = "News blocks the buy";
-      trade.why = plan.newsNote ?? trade.why;
-    }
-    trades.push(trade);
-  }
-  if (trades.length < 12) {
-    throw new Error("Not enough intraday prices to build the day book. Try again.");
-  }
-  const sorted = sortTrades(trades);
-  const movers = sorted.filter((trade) => trade.travel !== "quiet");
-  const buys = movers.filter((trade) => trade.stance === "buy").length;
-  const waits = movers.filter((trade) => trade.stance === "wait").length;
-  const buyWord = buys === 1 ? "mover day buy is" : "mover day buys are";
-  const waitWord =
-    waits === 1 ? "name that can travel is a wait" : "names that can travel are waits";
-  return {
-    asOf: now.toISOString(),
-    sessionNote,
-    summary: `${buys} ${buyWord} armed. ${waits} ${waitWord}. Flat by 15:50 ET.`,
-    trades: sorted,
-  };
-}
-
-export async function getDayBook(force: boolean): Promise<DayBook> {
-  if (!force && dayCache && Date.now() - dayCache.at < DAY_TTL_MS) return dayCache.book;
-  if (!force && dayInflight) return dayInflight;
-  const run = buildDayBook()
-    .then((book) => {
-      dayCache = { at: Date.now(), book };
-      return book;
-    })
-    .finally(() => {
-      dayInflight = null;
-    });
-  dayInflight = run;
-  return run;
 }
 
 function sessionLabel(now: Date): string {
@@ -550,6 +468,7 @@ async function buildDesk(): Promise<Desk> {
 
   return {
     dips: findDips(dipCharts, spyBars),
+    fallen: trackFallen(dipCharts, spyBars),
     strength: rankStrength(dipCharts),
     asOf: new Date().toISOString(),
     sessionLabel: sessionLabel(new Date()),

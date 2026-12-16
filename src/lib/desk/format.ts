@@ -1,4 +1,4 @@
-import type { Plan, Travel } from "./types";
+import type { Plan } from "./types";
 
 export function money(value: number): string {
   return value.toLocaleString("en-US", {
@@ -38,13 +38,6 @@ export function moveLabel(move: Plan["move"]): string {
   if (move === "wide") return "Large range";
   if (move === "coiled") return "Coiled";
   return "Steady";
-}
-
-export function travelLabel(travel: Travel): string {
-  if (travel === "wide") return "Large range";
-  if (travel === "coiled") return "Coiled";
-  if (travel === "hot") return "Moving today";
-  return "Quiet";
 }
 
 export type PositionCall = {

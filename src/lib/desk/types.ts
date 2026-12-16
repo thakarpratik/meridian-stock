@@ -1,7 +1,6 @@
 export type Stance = "buy" | "wait" | "pass";
 export type CapTier = "small" | "mid" | "large";
 export type MoveKind = "wide" | "coiled" | "steady";
-export type Travel = "wide" | "coiled" | "hot" | "quiet";
 
 export type Bar = {
   t: number;
@@ -50,53 +49,6 @@ export type Plan = {
   newsBlock?: boolean;
 };
 
-export type DayTrade = {
-  symbol: string;
-  name: string;
-  price: number;
-  changePct: number;
-  stance: Stance;
-  why: string;
-  location: string;
-  trigger: number | null;
-  invalidation: number | null;
-  target: number | null;
-  flatTitle: string;
-  flatDetail: string;
-  vwap: number;
-  orHigh: number | null;
-  orLow: number | null;
-  rvol: number;
-  travel: Travel;
-  typicalPct: number | null;
-  riskPct: number | null;
-  rr: number | null;
-  rangeReady: boolean;
-  spark: { t: number; c: number }[];
-  /** The first completed 5-minute bar where the buy fired today. Its levels stay fixed. */
-  fired: {
-    /** ET clock, e.g. "10:35". */
-    at: string;
-    entry: number;
-    /** Highest price still worth buying. */
-    buyTop: number;
-    /** "stop" once a 5-minute low traded through the stop. There is no target. */
-    outcome: "live" | "stop";
-    outcomeAt: string | null;
-    /** Best high since the signal, in percent from the entry (before 15:50). */
-    highPct: number;
-    /** Latest price from the entry, in percent; the stop's loss once stopped. */
-    nowPct: number;
-  } | null;
-};
-
-export type DayBook = {
-  asOf: string;
-  sessionNote: string;
-  summary: string;
-  trades: DayTrade[];
-};
-
 export type Reject = {
   symbol: string;
   name: string;
@@ -125,6 +77,46 @@ export type DipBook = {
   signals: DipSignal[];
 };
 
+export type FallenSignal = {
+  symbol: string;
+  name: string;
+  close: number;
+  /** Close against the highest close of the last year, in percent (negative). */
+  offHighPct: number;
+  rsi: number;
+};
+
+export type FallenRow = {
+  symbol: string;
+  name: string;
+  /** Signal day; the entry is that day's close. */
+  day: string;
+  entry: number;
+  /** Sessions since the signal, up to the hold. */
+  sessions: number;
+  retPct: number;
+  /** SPY and an equal amount in every desk stock over the same days. */
+  spyPct: number | null;
+  allPct: number | null;
+};
+
+export type FallenBook = {
+  /** First signal day the tracker counts. */
+  start: string;
+  holdSessions: number;
+  asOfDay: string | null;
+  today: FallenSignal[];
+  open: FallenRow[];
+  closed: FallenRow[];
+  record: {
+    count: number;
+    avgPct: number;
+    upPct: number;
+    vsSpyPct: number | null;
+    vsAllPct: number | null;
+  } | null;
+};
+
 export type StrengthPick = {
   symbol: string;
   name: string;
@@ -150,6 +142,8 @@ export type StrengthBook = {
 
 export type Desk = {
   dips: DipBook;
+  /** Missing in snapshots written before the tracker existed. */
+  fallen?: FallenBook;
   strength: StrengthBook;
   asOf: string;
   sessionLabel: string;

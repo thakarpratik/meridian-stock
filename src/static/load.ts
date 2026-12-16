@@ -1,11 +1,11 @@
 /**
  * Stands in for `@/lib/desk/load` in the static build (vite.static.config.ts).
- * There is no server, so both loaders read desk.json, the snapshot the
+ * There is no server, so the loader reads desk.json, the snapshot the
  * scheduled job writes next to the page.
  */
-import type { DayBook, Desk } from "@/lib/desk/types";
+import type { Desk } from "@/lib/desk/types";
 
-export type Snapshot = { desk: Desk; day: DayBook | null };
+export type Snapshot = { desk: Desk };
 
 let latest: Promise<Snapshot> | null = null;
 
@@ -28,11 +28,4 @@ type Input = { data: { force: boolean } };
 
 export async function loadDesk({ data }: Input): Promise<Desk> {
   return (await readSnapshot(data.force)).desk;
-}
-
-export async function loadDay({ data }: Input): Promise<DayBook> {
-  const { day } = await readSnapshot(data.force);
-  if (!day)
-    throw new Error("The day book was not in the last snapshot. It returns on the next run.");
-  return day;
 }

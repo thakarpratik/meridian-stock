@@ -20,30 +20,16 @@ type ChartModel = {
   target: number | null;
 };
 
-export function PriceChart({
-  plan,
-  intraday = false,
-  vwap = null,
-}: {
-  plan: ChartModel;
-  intraday?: boolean;
-  vwap?: number | null;
-}) {
+export function PriceChart({ plan }: { plan: ChartModel }) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
   const points = plan.spark.map((point) => ({
     ...point,
-    label: intraday
-      ? new Intl.DateTimeFormat("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          timeZone: "America/New_York",
-        }).format(point.t)
-      : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(point.t),
+    label: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(point.t),
   }));
 
-  const levels = [plan.invalidation, plan.price, plan.trigger, plan.target, vwap].filter(
+  const levels = [plan.invalidation, plan.price, plan.trigger, plan.target].filter(
     (value): value is number => value != null,
   );
   const min = Math.min(...levels, ...points.map((point) => point.c));
@@ -91,9 +77,6 @@ export function PriceChart({
           />
           {plan.invalidation != null ? (
             <ReferenceLine y={plan.invalidation} stroke="var(--color-down)" strokeDasharray="4 4" />
-          ) : null}
-          {vwap != null ? (
-            <ReferenceLine y={vwap} stroke="var(--color-muted-foreground)" strokeDasharray="1 3" />
           ) : null}
           {plan.trigger != null ? (
             <ReferenceLine y={plan.trigger} stroke="var(--color-accent)" strokeDasharray="2 3" />
