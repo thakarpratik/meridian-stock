@@ -473,8 +473,8 @@ function FallenPanel({ book }: { book: FallenBook }) {
         <p className="text-xs text-muted-foreground">Tracking since {shortDay(book.start)}</p>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Not a buy signal. A stock at least 50% under its 1-year high with RSI(14) at 40 or lower, like Oracle in
-        December. Each signal is followed for {book.holdSessions} trading days from its close, against SPY over the
+        Not a buy signal. A big name ({compactCap(book.minCap ?? 50_000_000_000)}+ market cap) at least 50% under its
+        1-year high with RSI(14) at 40 or lower, like Oracle in December. Each signal is followed for {book.holdSessions} trading days from its close, against SPY over the
         same days, to see if the setup works on new data before anyone trades it.
       </p>
       <h3 className="mt-3 text-sm font-medium text-foreground">
@@ -492,6 +492,7 @@ function FallenPanel({ book }: { book: FallenBook }) {
               </div>
               <div className="flex gap-4 text-sm tabular-nums">
                 <span className="text-foreground">{money(signal.close)}</span>
+                <span className="text-muted-foreground">{compactCap(signal.marketCap)}</span>
                 <span className="text-down">{signedPct(signal.offHighPct)} from high</span>
                 <span className="text-muted-foreground">RSI {signal.rsi}</span>
               </div>
@@ -531,9 +532,10 @@ function FallenPanel({ book }: { book: FallenBook }) {
         </details>
       ) : null}
       <p className="mt-3 text-xs text-muted-foreground">
-        Backtest, 5 years: up after 20 days 57% of the time against 52% for a random day, average +4.3% against
-        +1.1%. But it hit +5% before −5% only 54% of the time, and 18% fell another 10% or more. The test used today's
-        stock list, which leaves out fallen stocks that kept falling, so it flatters this rule.
+        Backtest, 5 years, $50B+ names: 98 signals in 25 stocks, up after 20 days 70% of the time against 52% for a
+        random day, average +8.3% against +1.1%, and positive every year from 2022 to 2026. Still, 9% fell another 10%
+        or more. The test used today's stock list and share counts, which leave out big names that fell and never came
+        back, so it flatters this rule.
       </p>
     </section>
   );

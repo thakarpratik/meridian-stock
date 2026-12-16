@@ -3,7 +3,9 @@
  *
  * Signal, on a completed daily close: the close is at least 50% under its
  * highest close of the last year, and RSI(14) is 40 or lower. At most one
- * signal per stock every 10 sessions.
+ * signal per stock every 10 sessions. Only big names: a market cap of at least
+ * $50 billion at the signal close (shares outstanding times the close), so
+ * the list holds names like Oracle, not small caps.
  *
  * Every signal from FALLEN_START on is followed for 20 sessions, from the
  * signal close to the close 20 sessions later, against SPY and against an equal
@@ -11,20 +13,25 @@
  * record is rebuilt from the daily bars on each read, so it only holds signals
  * the rule could have seen on the day.
  *
- * Backtest (5 years, today's stock list, 1,388 signals): up after 20 days 57%
- * of the time against 52% for a random day, average +4.3% against +1.1%. But
- * +5% came before -5% only 54% of the time against 53%, and 18% fell another
- * 10%+. Today's list leaves out the fallen stocks that kept falling and were
- * delisted, so the backtest flatters this rule. That is why it is tracked here
- * before anyone trades it.
+ * Backtest (5 years, today's stock list): at $50B+, 98 signals in 25 stocks,
+ * up after 20 days 70% of the time against 52% for a random day, average +8.3%
+ * against +1.1%, +5% before -5% 60% of the time, 9% fell another 10%+, and
+ * positive in every year 2022-2026. All sizes together (1,388 signals) did
+ * much worse: up 57%, average +4.3%, +5% before -5% 54%. Today's list and
+ * today's share counts leave out names that fell and never came back, so the
+ * backtest flatters this rule. That is why it is tracked here before anyone
+ * trades it.
  */
 import { nyDay } from "./calendar";
 import type { Bar, FallenBook, FallenRow, FallenSignal } from "./types";
+import { BOOK_BY_SYMBOL } from "./universe";
 
 /** First signal day the tracker counts. */
 export const FALLEN_START = "2026-12-14";
 const MAX_FRACTION_OF_HIGH = 0.5;
 const RSI_MAX = 40;
+/** Market cap at the signal close. */
+export const FALLEN_MIN_CAP = 50_000_000_000;
 export const FALLEN_HOLD = 20;
 const GAP_SESSIONS = 10;
 const YEAR = 252;
@@ -106,6 +113,7 @@ export function trackFallen(
     const closes = bars.map((bar) => bar.c);
     const rsi = rsiSeries(closes);
     const end = bars.length - 1;
+    const shares = BOOK_BY_SYMBOL.get(chart.symbol)?.shares ?? 0;
     let last = -Infinity;
     for (let i = MIN_HISTORY; i <= end; i++) {
       const r = rsi[i];
@@ -116,6 +124,7 @@ export function trackFallen(
       if (close > high * MAX_FRACTION_OF_HIGH) continue;
       if (i - last < GAP_SESSIONS) continue;
       last = i;
+      if (close * shares < FALLEN_MIN_CAP) continue;
       const day = nyDay(bars[i]!.t);
       if (day < start) continue;
       if (i === end && day === asOfDay) {
@@ -123,6 +132,7 @@ export function trackFallen(
           symbol: chart.symbol,
           name: chart.name,
           close: round2(close),
+          marketCap: Math.round(close * shares),
           offHighPct: round1((close / high - 1) * 100),
           rsi: round1(r),
         });
@@ -163,5 +173,5 @@ export function trackFallen(
       }
     : null;
 
-  return { start, holdSessions: FALLEN_HOLD, asOfDay, today, open, closed, record };
+  return { start, holdSessions: FALLEN_HOLD, minCap: FALLEN_MIN_CAP, asOfDay, today, open, closed, record };
 }

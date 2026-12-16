@@ -81,6 +81,8 @@ export type FallenSignal = {
   symbol: string;
   name: string;
   close: number;
+  /** Shares outstanding times the signal close. */
+  marketCap: number;
   /** Close against the highest close of the last year, in percent (negative). */
   offHighPct: number;
   rsi: number;
@@ -104,6 +106,8 @@ export type FallenBook = {
   /** First signal day the tracker counts. */
   start: string;
   holdSessions: number;
+  /** Lowest market cap a signal needs. Missing in older snapshots. */
+  minCap?: number;
   asOfDay: string | null;
   today: FallenSignal[];
   open: FallenRow[];
