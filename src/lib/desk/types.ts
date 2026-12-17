@@ -77,48 +77,24 @@ export type DipBook = {
   signals: DipSignal[];
 };
 
-export type FallenSignal = {
+export type DropRow = {
   symbol: string;
   name: string;
-  close: number;
-  /** Shares outstanding times the signal close. */
+  sector: string;
+  price: number;
   marketCap: number;
-  /** Close against the highest close of the last year, in percent (negative). */
+  /** Percent changes: today, over 5 sessions, over 21 sessions, and from the 52-week high. */
+  dayPct: number;
+  weekPct: number;
+  monthPct: number;
   offHighPct: number;
-  rsi: number;
 };
 
-export type FallenRow = {
-  symbol: string;
-  name: string;
-  /** Signal day; the entry is that day's close. */
-  day: string;
-  entry: number;
-  /** Sessions since the signal, up to the hold. */
-  sessions: number;
-  retPct: number;
-  /** SPY and an equal amount in every desk stock over the same days. */
-  spyPct: number | null;
-  allPct: number | null;
-};
-
-export type FallenBook = {
-  /** First signal day the tracker counts. */
-  start: string;
-  holdSessions: number;
-  /** Lowest market cap a signal needs. Missing in older snapshots. */
-  minCap?: number;
-  asOfDay: string | null;
-  today: FallenSignal[];
-  open: FallenRow[];
-  closed: FallenRow[];
-  record: {
-    count: number;
-    avgPct: number;
-    upPct: number;
-    vsSpyPct: number | null;
-    vsAllPct: number | null;
-  } | null;
+export type DropBook = {
+  asOf: string;
+  /** Lowest market cap on the list. */
+  minCap: number;
+  rows: DropRow[];
 };
 
 export type StrengthPick = {
@@ -146,8 +122,8 @@ export type StrengthBook = {
 
 export type Desk = {
   dips: DipBook;
-  /** Missing in snapshots written before the tracker existed. */
-  fallen?: FallenBook;
+  /** Missing in snapshots written before the drops list existed. */
+  drops?: DropBook;
   strength: StrengthBook;
   asOf: string;
   sessionLabel: string;

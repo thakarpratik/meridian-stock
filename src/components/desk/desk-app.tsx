@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { compactCap, money, moveLabel, positionCall, signedPct, stanceLabel, tierLabel } from "@/lib/desk/format";
 import { loadDesk } from "@/lib/desk/load";
 import { shortDay } from "@/lib/desk/calendar";
-import type { Desk, DipBook, FallenBook, FallenRow, Plan, Stance, StrengthBook, StrengthPick } from "@/lib/desk/types";
+import type { Desk, DipBook, DropBook, DropRow, Plan, Stance, StrengthBook, StrengthPick } from "@/lib/desk/types";
 
 const FILTERS = [
   { id: "picks", label: "Top 5" },
@@ -252,9 +252,9 @@ export function DeskApp({ initial }: { initial: Desk }) {
 
       <section className="mt-4 flex flex-col gap-3" aria-label="Decisions">
         <>
+            {desk.drops ? <DropsPanel book={desk.drops} /> : null}
             {desk.strength ? <StrengthPanel book={desk.strength} /> : null}
             {desk.dips ? <DipPanel dips={desk.dips} /> : null}
-            {desk.fallen ? <FallenPanel book={desk.fallen} /> : null}
             {visible.length === 0 ? (
               <Empty filter={filter} lookup={lookup} query={q} />
             ) : (
@@ -445,98 +445,86 @@ function DipPanel({ dips }: { dips: DipBook }) {
   );
 }
 
-function FallenRowItem({ row, hold }: { row: FallenRow; hold: number }) {
-  const vs = row.spyPct == null ? null : Math.round((row.retPct - row.spyPct) * 10) / 10;
-  return (
-    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
-      <div className="min-w-0">
-        <span className="font-medium text-foreground">{row.symbol}</span>{" "}
-        <span className="text-sm text-muted-foreground">
-          {shortDay(row.day)} at {money(row.entry)}
-          {row.sessions < hold ? ` · day ${row.sessions} of ${hold}` : ""}
-        </span>
-      </div>
-      <div className="flex gap-4 text-sm tabular-nums">
-        <span className={row.retPct >= 0 ? "text-up" : "text-down"}>{signedPct(row.retPct)}</span>
-        <span className="text-muted-foreground">{vs == null ? "SPY —" : `${signedPct(vs)} vs SPY`}</span>
-      </div>
-    </li>
-  );
-}
+const DROP_VIEWS = [
+  { id: "dayPct", label: "Today", short: "today" },
+  { id: "weekPct", label: "5 days", short: "5d" },
+  { id: "monthPct", label: "1 month", short: "1m" },
+  { id: "offHighPct", label: "From 52-week high", short: "from high" },
+] as const;
 
-function FallenPanel({ book }: { book: FallenBook }) {
-  const record = book.record;
+type DropView = (typeof DROP_VIEWS)[number]["id"];
+
+function DropsPanel({ book }: { book: DropBook }) {
+  const [view, setView] = useState<DropView>("dayPct");
+  const [showAll, setShowAll] = useState(false);
+  const sorted = useMemo(() => [...book.rows].sort((a, b) => a[view] - b[view]), [book.rows, view]);
+  const shown = showAll ? sorted.slice(0, 30) : sorted.slice(0, 10);
+  const pctClass = (value: number) => (value < 0 ? "text-down" : value > 0 ? "text-up" : "text-muted-foreground");
   return (
-    <section aria-label="Fallen stocks tracker" className="rounded-xl bg-card px-4 py-4 ring-1 ring-border sm:px-5">
+    <section aria-label="Biggest drops, big names" className="rounded-xl bg-card px-4 py-4 ring-1 ring-border sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg text-foreground">Fallen stocks · paper tracker</h2>
-        <p className="text-xs text-muted-foreground">Tracking since {shortDay(book.start)}</p>
+        <h2 className="font-display text-lg text-foreground">Biggest drops · big names</h2>
+        <p className="text-xs text-muted-foreground">
+          {book.rows.length} companies worth {compactCap(book.minCap).replace(".0", "")}+
+        </p>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Not a buy signal. A big name ({compactCap(book.minCap ?? 50_000_000_000)}+ market cap) at least 50% under its
-        1-year high with RSI(14) at 40 or lower, like Oracle in December. Each signal is followed for {book.holdSessions} trading days from its close, against SPY over the
-        same days, to see if the setup works on new data before anyone trades it.
+        Large, established companies sorted by how far they fell. A list to look through, not a buy call: a big
+        drop can keep going.
       </p>
-      <h3 className="mt-3 text-sm font-medium text-foreground">
-        {book.asOfDay ? `New on ${shortDay(book.asOfDay)}` : "New today"}
-      </h3>
-      {book.today.length === 0 ? (
-        <p className="mt-1 text-sm text-muted-foreground">No new signal on the last close.</p>
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+        {DROP_VIEWS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={view === item.id}
+            onClick={() => setView(item.id)}
+            className={cn(
+              "h-9 shrink-0 rounded-full px-3 text-sm font-medium",
+              view === item.id ? "bg-foreground text-background" : "text-foreground ring-1 ring-border",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {sorted.length === 0 ? (
+        <p className="mt-3 text-sm text-foreground">Prices for the big names did not load. Try refresh.</p>
       ) : (
-        <ul className="mt-1 divide-y divide-border">
-          {book.today.map((signal) => (
-            <li key={signal.symbol} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+        <ol className="mt-2 divide-y divide-border">
+          {shown.map((row: DropRow, index) => (
+            <li key={row.symbol} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
               <div className="min-w-0">
-                <span className="font-medium text-foreground">{signal.symbol}</span>{" "}
-                <span className="text-sm text-muted-foreground">{signal.name}</span>
+                <span className="mr-2 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
+                <span className="font-medium text-foreground">{row.symbol}</span>{" "}
+                <span className="text-sm text-muted-foreground">
+                  {row.name} · {compactCap(row.marketCap)}
+                </span>
               </div>
-              <div className="flex gap-4 text-sm tabular-nums">
-                <span className="text-foreground">{money(signal.close)}</span>
-                <span className="text-muted-foreground">{compactCap(signal.marketCap)}</span>
-                <span className="text-down">{signedPct(signal.offHighPct)} from high</span>
-                <span className="text-muted-foreground">RSI {signal.rsi}</span>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm tabular-nums">
+                <span className="text-foreground">{money(row.price)}</span>
+                {DROP_VIEWS.map((item) => (
+                  <span
+                    key={item.id}
+                    className={cn(pctClass(row[item.id]), item.id === view ? "font-semibold" : "text-xs")}
+                  >
+                    {signedPct(row[item.id])} {item.short}
+                  </span>
+                ))}
               </div>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-      <h3 className="mt-3 text-sm font-medium text-foreground">Record so far</h3>
-      <p className="mt-1 text-sm text-foreground">
-        {record
-          ? `${record.count} finished: average ${signedPct(record.avgPct)}, up ${record.upPct}% of the time, ${
-              record.vsSpyPct == null ? "SPY not available" : `${signedPct(record.vsSpyPct)} against SPY`
-            }${record.vsAllPct == null ? "" : `, ${signedPct(record.vsAllPct)} against every desk stock`}.`
-          : `No signal has finished its ${book.holdSessions} days yet.`}{" "}
-        <span className="text-muted-foreground">
-          It needs 30 or more finished signals, beating SPY, before it means anything.
-        </span>
-      </p>
-      {book.open.length ? (
-        <details className="mt-3" open={book.open.length <= 5}>
-          <summary className="cursor-pointer text-sm text-foreground">Still running ({book.open.length})</summary>
-          <ul className="mt-1 divide-y divide-border">
-            {book.open.map((row) => (
-              <FallenRowItem key={`${row.symbol}-${row.day}`} row={row} hold={book.holdSessions} />
-            ))}
-          </ul>
-        </details>
+      {sorted.length > 10 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll((current) => !current)}
+          className="mt-2 text-sm text-foreground underline underline-offset-4"
+        >
+          {showAll ? "Show top 10" : `Show top ${Math.min(30, sorted.length)}`}
+        </button>
       ) : null}
-      {book.closed.length ? (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm text-foreground">Finished ({book.closed.length})</summary>
-          <ul className="mt-1 divide-y divide-border">
-            {book.closed.map((row) => (
-              <FallenRowItem key={`${row.symbol}-${row.day}`} row={row} hold={book.holdSessions} />
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Backtest, 5 years, $50B+ names: 98 signals in 25 stocks, up after 20 days 70% of the time against 52% for a
-        random day, average +8.3% against +1.1%, and positive every year from 2022 to 2026. Still, 9% fell another 10%
-        or more. The test used today's stock list and share counts, which leave out big names that fell and never came
-        back, so it flatters this rule.
-      </p>
     </section>
   );
 }

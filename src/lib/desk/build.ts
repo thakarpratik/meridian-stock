@@ -2,8 +2,8 @@
 
 import { analyze } from "./analyze";
 import { findDips } from "./dip";
-import { trackFallen } from "./fallen";
-import { rankStrength } from "./strength";
+import { rankDrops, type DropInput } from "./drops";
+import { rankStrength, sectorName } from "./strength";
 import { checkHeadlines } from "./news";
 import type { Bar, Desk, Plan, Reject } from "./types";
 import { BOOK } from "./universe";
@@ -392,6 +392,7 @@ async function buildDesk(): Promise<Desk> {
   const rejected: Reject[] = [];
   const qualified: string[] = [];
   const dipCharts: Array<{ symbol: string; name: string; sector: string; bars: Bar[] }> = [];
+  const dropInputs: DropInput[] = [];
   let charted = 0;
 
   for (const entry of BOOK) {
@@ -409,6 +410,16 @@ async function buildDesk(): Promise<Desk> {
     if (marketCap >= 300_000_000 && chart.price >= 10) qualified.push(entry.symbol);
     const settled = completedDailyBars(chart.bars, now);
     dipCharts.push({ symbol: entry.symbol, name: chart.name, sector: entry.sector, bars: settled });
+    dropInputs.push({
+      symbol: entry.symbol,
+      name: chart.name,
+      sector: sectorName(entry.sector),
+      price: chart.price,
+      changePct: chart.changePct,
+      fiftyTwoWeekHigh: chart.fiftyTwoWeekHigh,
+      marketCap,
+      bars: settled,
+    });
     const result = analyze({
       symbol: entry.symbol,
       name: chart.name,
@@ -468,7 +479,7 @@ async function buildDesk(): Promise<Desk> {
 
   return {
     dips: findDips(dipCharts, spyBars),
-    fallen: trackFallen(dipCharts, spyBars),
+    drops: rankDrops(dropInputs, sessionOpen, now.toISOString()),
     strength: rankStrength(dipCharts),
     asOf: new Date().toISOString(),
     sessionLabel: sessionLabel(new Date()),
