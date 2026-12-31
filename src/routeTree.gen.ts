@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as IndiaRouteImport } from './routes/india'
 import { Route as ApiAlertRunRouteImport } from './routes/api/alert-run'
 import { Route as ApiAlertsRouteImport } from './routes/api/alerts'
+import { Route as ApiBriefRouteImport } from './routes/api/brief'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const ApiAlertsRoute = ApiAlertsRouteImport.update({
   path: '/api/alerts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBriefRoute = ApiBriefRouteImport.update({
+  id: '/api/brief',
+  path: '/api/brief',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/india': typeof IndiaRoute
   '/api/alert-run': typeof ApiAlertRunRoute
   '/api/alerts': typeof ApiAlertsRoute
+  '/api/brief': typeof ApiBriefRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/india': typeof IndiaRoute
   '/api/alert-run': typeof ApiAlertRunRoute
   '/api/alerts': typeof ApiAlertsRoute
+  '/api/brief': typeof ApiBriefRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,20 @@ export interface FileRoutesById {
   '/india': typeof IndiaRoute
   '/api/alert-run': typeof ApiAlertRunRoute
   '/api/alerts': typeof ApiAlertsRoute
+  '/api/brief': typeof ApiBriefRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/india' | '/api/alert-run' | '/api/alerts'
+  fullPaths: '/' | '/india' | '/api/alert-run' | '/api/alerts' | '/api/brief'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/india' | '/api/alert-run' | '/api/alerts'
-  id: '__root__' | '/' | '/india' | '/api/alert-run' | '/api/alerts'
+  to: '/' | '/india' | '/api/alert-run' | '/api/alerts' | '/api/brief'
+  id:
+    | '__root__'
+    | '/'
+    | '/india'
+    | '/api/alert-run'
+    | '/api/alerts'
+    | '/api/brief'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +82,7 @@ export interface RootRouteChildren {
   IndiaRoute: typeof IndiaRoute
   ApiAlertRunRoute: typeof ApiAlertRunRoute
   ApiAlertsRoute: typeof ApiAlertsRoute
+  ApiBriefRoute: typeof ApiBriefRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +115,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAlertsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/brief': {
+      id: '/api/brief'
+      path: '/api/brief'
+      fullPath: '/api/brief'
+      preLoaderRoute: typeof ApiBriefRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +130,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndiaRoute: IndiaRoute,
   ApiAlertRunRoute: ApiAlertRunRoute,
   ApiAlertsRoute: ApiAlertsRoute,
+  ApiBriefRoute: ApiBriefRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
