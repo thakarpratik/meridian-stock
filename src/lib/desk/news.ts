@@ -106,6 +106,10 @@ async function fetchStories(symbol: string): Promise<Story[] | null> {
   }
 }
 
+/** Headlines that only restate a price move or tease a listicle: they never explain why a stock moved. */
+const GENERIC =
+  /falls? more steeply than|outpac(es|ed) (the )?(broader )?market|lags? (the )?(broader )?market|what investors need to know|here'?s why|should you (buy|sell)|is it time to|is (it|now) a (buy|good time)|best .{0,40} stocks? to|stocks? to (buy|watch)|what could lift|what'?s going on with|why .{0,40} stock is (up|down|moving)|trending stock|top (gainers|losers)|stock (rises|falls|sinks|climbs) (as|while) market/i;
+
 export type Headline = {
   title: string;
   publisher: string | null;
@@ -122,7 +126,7 @@ export async function latestHeadline(symbol: string, name: string, now = new Dat
   const fresh = stories
     .filter((story) => {
       const at = (story.providerPublishTime ?? 0) * 1000;
-      return at > 0 && now.getTime() - at <= limit && aboutCompany(story, symbol, name);
+      return at > 0 && now.getTime() - at <= limit && aboutCompany(story, symbol, name) && !GENERIC.test(story.title);
     })
     .sort((a, b) => (b.providerPublishTime ?? 0) - (a.providerPublishTime ?? 0));
   const lead = fresh[0];
