@@ -17,6 +17,7 @@ export type HeadlineCheck = {
 type Story = {
   title: string;
   publisher?: string;
+  link?: string;
   providerPublishTime?: number;
   relatedTickers?: string[];
 };
@@ -103,4 +104,33 @@ async function fetchStories(symbol: string): Promise<Story[] | null> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export type Headline = {
+  title: string;
+  publisher: string | null;
+  link: string | null;
+  /** Hours since it was published. */
+  hoursAgo: number;
+};
+
+/** The newest headline about the company from the last `maxDays`, or null when there is none or it did not load. */
+export async function latestHeadline(symbol: string, name: string, now = new Date(), maxDays = 3): Promise<Headline | null> {
+  const stories = await fetchStories(symbol);
+  if (!stories) return null;
+  const limit = maxDays * 24 * 60 * 60 * 1000;
+  const fresh = stories
+    .filter((story) => {
+      const at = (story.providerPublishTime ?? 0) * 1000;
+      return at > 0 && now.getTime() - at <= limit && aboutCompany(story, symbol, name);
+    })
+    .sort((a, b) => (b.providerPublishTime ?? 0) - (a.providerPublishTime ?? 0));
+  const lead = fresh[0];
+  if (!lead) return null;
+  return {
+    title: lead.title,
+    publisher: lead.publisher ?? null,
+    link: lead.link ?? null,
+    hoursAgo: Math.max(0, Math.round((now.getTime() - (lead.providerPublishTime ?? 0) * 1000) / 3_600_000)),
+  };
 }
