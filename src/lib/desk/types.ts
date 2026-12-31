@@ -88,6 +88,8 @@ export type DropRow = {
   weekPct: number;
   monthPct: number;
   offHighPct: number;
+  /** About 3 months of daily closes, oldest first, ending at the price. Missing in older snapshots. */
+  spark?: number[];
 };
 
 export type DropBook = {

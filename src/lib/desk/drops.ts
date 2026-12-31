@@ -7,6 +7,8 @@ import type { Bar, DropBook, DropRow } from "./types";
 
 export const DROP_MIN_CAP = 50_000_000_000;
 const MIN_PRICE = 10;
+/** Daily closes kept for a small chart: about 3 months. */
+const SPARK_DAYS = 63;
 
 export type DropInput = {
   symbol: string;
@@ -48,6 +50,7 @@ export function rankDrops(inputs: DropInput[], sessionOpen: boolean, asOf: strin
       weekPct: round1((input.price / week.c - 1) * 100),
       monthPct: round1((input.price / month.c - 1) * 100),
       offHighPct: round1((input.price / high - 1) * 100),
+      spark: [...input.bars.slice(sessionOpen ? -SPARK_DAYS + 1 : -SPARK_DAYS).map((bar) => round2(bar.c)), ...(sessionOpen ? [round2(input.price)] : [])],
     });
   }
   return { asOf, minCap: DROP_MIN_CAP, rows };
